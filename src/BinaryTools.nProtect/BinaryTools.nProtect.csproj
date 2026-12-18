@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Static restoration of nProtect-protected Android ELF libraries and AEI metadata.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />
+    <ProjectReference Include="../BinaryTools.IO/BinaryTools.IO.csproj" />
+    <InternalsVisibleTo Include="BinaryTools.nProtect.Tests" />
+  </ItemGroup>
+</Project>

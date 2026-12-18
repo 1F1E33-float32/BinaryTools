@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BinaryTools.ACEAndroid/BinaryTools.ACEAndroid.csproj" />
+    <Project Path="src/BinaryTools.ACEWindows/BinaryTools.ACEWindows.csproj" />
+    <Project Path="src/BinaryTools.IO/BinaryTools.IO.csproj" />
+    <Project Path="src/BinaryTools.nProtect/BinaryTools.nProtect.csproj" />
+    <Project Path="src/BinaryTools.Senbei/BinaryTools.Senbei.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BinaryTools.ACEAndroid.Tests/BinaryTools.ACEAndroid.Tests.csproj" />
+    <Project Path="tests/BinaryTools.ACEWindows.Tests/BinaryTools.ACEWindows.Tests.csproj" />
+    <Project Path="tests/BinaryTools.IO.Tests/BinaryTools.IO.Tests.csproj" />
+    <Project Path="tests/BinaryTools.nProtect.Tests/BinaryTools.nProtect.Tests.csproj" />
+    <Project Path="tests/BinaryTools.Senbei.Tests/BinaryTools.Senbei.Tests.csproj" />
+  </Folder>
+</Solution>

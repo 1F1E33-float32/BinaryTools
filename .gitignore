@@ -1,0 +1,15 @@
+/artifacts/
+/packages/
+bin/
+obj/
+**/TestResults/
+.vs/
+.idea/
+*.user
+*.suo
+*.rsuser
+*.DotSettings.user
+riderModule.iml
+/_ReSharper.Caches/
+*.binlog
+.DS_Store

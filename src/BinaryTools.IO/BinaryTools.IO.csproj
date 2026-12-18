@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Reusable endian-aware binary IO and lazy bounded data views.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Iced" Version="1.21.0" />
+    <PackageReference Include="System.IO.Hashing" Version="10.0.8" />
+    <InternalsVisibleTo Include="BinaryTools.IO.Tests" />
+  </ItemGroup>
+</Project>

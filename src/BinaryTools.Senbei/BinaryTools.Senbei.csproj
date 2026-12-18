@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Binary inspection, Android module decoding and IL2CPP metadata recovery with native loader emulation.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Hashing" Version="10.0.8" />
+    <PackageReference Include="UnicornEngine.Unicorn" Version="$(UnicornPackageVersion)" />
+    <ProjectReference Include="../BinaryTools.IO/BinaryTools.IO.csproj" />
+  </ItemGroup>
+</Project>

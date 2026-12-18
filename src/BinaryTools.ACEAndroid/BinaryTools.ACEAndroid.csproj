@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Static restoration of protected Android ELF modules and IL2CPP metadata.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BinaryTools.IO/BinaryTools.IO.csproj" />
+    <InternalsVisibleTo Include="BinaryTools.ACEAndroid.Tests" />
+  </ItemGroup>
+</Project>
