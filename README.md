@@ -1,6 +1,6 @@
 # BinaryTools
 
-.NET 10 libraries for binary I/O, static binary inspection, and restoration of protected Android/Windows executables and IL2CPP metadata.
+.NET 11 libraries for binary I/O, static binary inspection, and restoration of protected Android/Windows executables and IL2CPP metadata.
 
 ## Libraries
 
@@ -12,7 +12,7 @@
 
 ## Build & Test
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+Requires the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 ```bash
 dotnet build BinaryTools.slnx -c Release
