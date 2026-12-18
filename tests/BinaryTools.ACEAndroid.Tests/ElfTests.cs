@@ -56,6 +56,32 @@ public sealed class ElfTests
         Assert.Equal(module.AsSpan(0x2300, 0x100).ToArray(), restored.AsSpan(0x2300, 0x100).ToArray());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ProbesProtectedAndPlainModules(bool embedded)
+    {
+        byte[] plain = ElfFixture.Create(initSection: true);
+        byte[] module = (byte[])plain.Clone();
+        byte[] loader = ElfFixture.Loader();
+        if (embedded)
+        {
+            ElfFixture.Embedded(module);
+        }
+        else
+        {
+            ElfFixture.Descriptor(loader, module);
+        }
+        BinaryData loaderData = BinaryData.FromBytes(loader);
+        AceLoaderProfile profile = AceModuleRestorer.InspectLoader(loaderData);
+        AceModuleProbe? probe = AceModuleRestorer.Probe(BinaryData.FromBytes(module), "libgame.so", [profile]);
+        Assert.NotNull(probe);
+        Assert.Equal(embedded, probe.IsEmbedded);
+        Assert.True(AceModuleRestorer.IsProtected(BinaryData.FromBytes(module), loaderData, "libgame.so"));
+        Assert.Null(AceModuleRestorer.Probe(BinaryData.FromBytes(plain), "libgame.so", [profile]));
+        Assert.False(AceModuleRestorer.IsProtected(BinaryData.FromBytes([1, 2, 3, 4]), loaderData, "libgame.so"));
+    }
+
     [Fact]
     public void RestoresEmptyConstructorArraysAndPreservesAdjacentData()
     {

@@ -5,7 +5,9 @@ namespace BinaryTools.ACEAndroid;
 /// <summary>Restores the IL2CPP metadata mapping produced by the Android protection loader's mmap hook.</summary>
 public static class AceMetadataRestorer
 {
-    internal const uint ProtectedMagic = 0x12724394;
+    /// <summary>Leading 32-bit magic identifying ACE-protected IL2CPP metadata.</summary>
+    public const uint ProtectedMagic = 0x12724394;
+
     internal const uint Sanity = 0xfab11baf;
 
     // Fields checked by the native mmap metadata validator.
@@ -38,6 +40,9 @@ public static class AceMetadataRestorer
         160,
         164,
     ];
+
+    /// <summary>Returns whether <paramref name="data"/> begins with the protected ACE metadata magic.</summary>
+    public static bool IsProtected(BinaryData data) => data.Length >= 4 && data.ReadUInt32(0) == ProtectedMagic;
 
     /// <summary>Reads the seed from the matching loader and atomically writes a restored metadata file.</summary>
     public static void Restore(

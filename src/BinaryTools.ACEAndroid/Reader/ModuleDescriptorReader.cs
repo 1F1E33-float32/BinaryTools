@@ -70,6 +70,33 @@ internal static class ModuleDescriptorReader
         return result;
     }
 
+    internal static bool MatchesDescriptor(ElfImage image, LoaderDescriptor descriptor)
+    {
+        Protection candidate = descriptor.Protection;
+        if (image.Dynamic(12) != candidate.PrologueAddress)
+        {
+            return false;
+        }
+        long offset = image.Map(candidate.PrologueAddress, Math.Max(24, candidate.PrologueSize));
+        if (
+            image.Data.ReadUInt32(offset) != 0xa9bf7ffe
+            || image.Data.ReadUInt32(offset + 16) != 0xd61f0200
+            || image.Data.ReadUInt32(offset + 20) != 0
+        )
+        {
+            return false;
+        }
+        foreach (Region region in candidate.Regions)
+        {
+            if (image.Map(region.Address, (ulong)region.Size) != region.Offset)
+            {
+                throw new InvalidDataException($"ACE descriptor region '{region.Name}' disagrees with the ELF mapping.");
+            }
+        }
+        _ = image.Map(candidate.InitAddress, candidate.InitCount * 8UL);
+        return true;
+    }
+
     internal static Protection? ReadEmbedded(ElfImage image, CancellationToken token)
     {
         if (image.Dynamic(12) is null or 0)

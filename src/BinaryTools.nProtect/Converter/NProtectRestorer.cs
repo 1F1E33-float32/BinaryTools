@@ -7,7 +7,30 @@ namespace BinaryTools.NProtect;
 public static class NProtectRestorer
 {
     /// <summary>Scans a directory recursively and returns restored bytes without creating or modifying files.</summary>
-    public static NProtectBatchResult Restore(string inputRoot, Action<StageProgress>? progress = null, CancellationToken cancellationToken = default)
+    public static NProtectBatchResult Restore(
+        string inputRoot,
+        Action<StageProgress>? progress = null,
+        CancellationToken cancellationToken = default
+    ) => RestoreDirectory(inputRoot, excludedRoot: null, progress, cancellationToken);
+
+    /// <summary>Scans a directory recursively, skipping <c>unpack</c> and <paramref name="excludedDirectory"/>, and returns restored bytes without modifying files.</summary>
+    public static NProtectBatchResult Restore(
+        string inputRoot,
+        string excludedDirectory,
+        Action<StageProgress>? progress,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(excludedDirectory);
+        return RestoreDirectory(inputRoot, Path.TrimEndingDirectorySeparator(Path.GetFullPath(excludedDirectory)), progress, cancellationToken);
+    }
+
+    private static NProtectBatchResult RestoreDirectory(
+        string inputRoot,
+        string? excludedRoot,
+        Action<StageProgress>? progress,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputRoot);
         string input = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inputRoot));
@@ -20,11 +43,33 @@ public static class NProtectRestorer
         List<string> paths = [];
         using (ProgressScope scan = ProgressTracker.Begin("Scan nProtect directory", progress))
         {
-            EnumerationOptions options = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            foreach (string path in Directory.EnumerateFiles(input, "*", options))
+            StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            EnumerationOptions options = new() { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+            Stack<string> directories = new();
+            directories.Push(input);
+            while (directories.TryPop(out string? directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                paths.Add(path);
+                DirectoryInfo current = new(directory);
+                foreach (FileSystemInfo entry in current.EnumerateFileSystemInfos("*", options))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (entry is DirectoryInfo child)
+                    {
+                        string childPath = Path.TrimEndingDirectorySeparator(child.FullName);
+                        if (
+                            !child.Name.Equals("unpack", StringComparison.OrdinalIgnoreCase)
+                            && (excludedRoot is null || !comparer.Equals(childPath, excludedRoot))
+                        )
+                        {
+                            directories.Push(child.FullName);
+                        }
+                    }
+                    else if (entry is FileInfo file)
+                    {
+                        paths.Add(file.FullName);
+                    }
+                }
             }
             paths.Sort(StringComparer.Ordinal);
             scan.Complete();

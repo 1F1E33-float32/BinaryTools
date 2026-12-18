@@ -5,6 +5,73 @@ namespace BinaryTools.ACEAndroid;
 /// <summary>Restores protected AArch64 ELF sections, symbols, hooks and constructor arrays using the matching loader.</summary>
 public static class AceModuleRestorer
 {
+    /// <summary>Reads all loader-resident module descriptors from a loader binary once for reuse across candidates.</summary>
+    public static AceLoaderProfile InspectLoader(BinaryData loaderData, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(ModuleDescriptorReader.Read(loaderData, cancellationToken));
+    }
+
+    /// <summary>Returns whether <paramref name="data"/> is a protected AArch64 ACE module matching <paramref name="loaderData"/>.</summary>
+    public static bool IsProtected(BinaryData data, BinaryData loaderData, string moduleName, CancellationToken cancellationToken = default) =>
+        Probe(data, moduleName, [InspectLoader(loaderData, cancellationToken)], cancellationToken) is not null;
+
+    /// <summary>Identifies whether <paramref name="data"/> is a protected AArch64 ACE module and reads any required loader name from DT_NEEDED.</summary>
+    public static AceModuleProbe? Probe(
+        BinaryData data,
+        string moduleName,
+        IReadOnlyList<AceLoaderProfile> loaders,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
+        cancellationToken.ThrowIfCancellationRequested();
+        ElfImage image;
+        try
+        {
+            image = new(data, cancellationToken);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+        if (image.Dynamic(12) is null or 0)
+        {
+            return null;
+        }
+        bool embedded;
+        if (ModuleDescriptorReader.ReadEmbedded(image, cancellationToken) is not null)
+        {
+            embedded = true;
+        }
+        else if (
+            loaders
+                .SelectMany(static profile => profile.Descriptors)
+                .Where(descriptor => descriptor.Name == moduleName)
+                .Any(descriptor => ModuleDescriptorReader.MatchesDescriptor(image, descriptor))
+        )
+        {
+            embedded = false;
+        }
+        else
+        {
+            return null;
+        }
+        List<string> loaderNames = [];
+        foreach (string needed in image.NeededLibraries())
+        {
+            if (needed.Equals("libtprt.so", StringComparison.OrdinalIgnoreCase) || needed.Equals("libanort.so", StringComparison.OrdinalIgnoreCase))
+            {
+                loaderNames.Add(needed);
+            }
+        }
+        if (loaderNames.Count > 1)
+        {
+            throw new InvalidDataException($"ACE module '{moduleName}' references multiple protection loaders.");
+        }
+        return new(embedded, loaderNames.Count == 1 ? loaderNames[0] : null);
+    }
+
     /// <summary>Atomically writes the restored module; unresolved hooks and remaining loader references are returned to the caller.</summary>
     public static ModuleRestoreResult Restore(
         string inputPath,
@@ -66,25 +133,10 @@ public static class AceModuleRestorer
             List<Protection> matching = [];
             foreach (LoaderDescriptor descriptor in ModuleDescriptorReader.Read(loaderData, cancellationToken).Where(d => d.Name == moduleName))
             {
-                Protection candidate = descriptor.Protection;
-                if (image.Dynamic(12) != candidate.PrologueAddress)
+                if (ModuleDescriptorReader.MatchesDescriptor(image, descriptor))
                 {
-                    continue;
+                    matching.Add(descriptor.Protection);
                 }
-                long offset = image.Map(candidate.PrologueAddress, Math.Max(24, candidate.PrologueSize));
-                if (data.ReadUInt32(offset) != 0xa9bf7ffe || data.ReadUInt32(offset + 16) != 0xd61f0200 || data.ReadUInt32(offset + 20) != 0)
-                {
-                    continue;
-                }
-                foreach (Region region in candidate.Regions)
-                {
-                    if (image.Map(region.Address, (ulong)region.Size) != region.Offset)
-                    {
-                        throw new InvalidDataException($"ACE descriptor region '{region.Name}' disagrees with the ELF mapping.");
-                    }
-                }
-                _ = image.Map(candidate.InitAddress, candidate.InitCount * 8UL);
-                matching.Add(candidate);
             }
             protection =
                 matching.Count == 1

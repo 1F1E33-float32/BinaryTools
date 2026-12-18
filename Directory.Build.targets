@@ -45,6 +45,17 @@
   <Target Name="DeleteUnicornDownload">
     <Delete Files="$(_UnicornDownloadFile)" />
   </Target>
+  <PropertyGroup Condition="'$(IsPublishable)' == 'true'">
+    <PublishDir Condition="'$(RuntimeIdentifier)' == ''">$(ArtifactsPath)/publish/</PublishDir>
+    <PublishDir Condition="'$(RuntimeIdentifier)' != ''">$(ArtifactsPath)/publish/$(RuntimeIdentifier)/</PublishDir>
+  </PropertyGroup>
+  <!-- Solution publish builds the same projects as build, while executable hosts emit deployments. -->
+  <Target
+    Name="BuildLibraryForPublish"
+    BeforeTargets="Publish"
+    DependsOnTargets="Build"
+    Condition="'$(IsPublishable)' != 'true' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true'"
+  />
   <Target
     Name="FilterRuntimeTargets"
     AfterTargets="ResolvePackageAssets"

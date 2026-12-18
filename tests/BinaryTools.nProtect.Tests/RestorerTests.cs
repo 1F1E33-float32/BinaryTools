@@ -229,4 +229,27 @@ public sealed class RestorerTests
         DirectoryNotFoundException error = Assert.Throws<DirectoryNotFoundException>(() => NProtectRestorer.Restore(root));
         Assert.Contains(root, error.Message);
     }
+
+    [Fact]
+    public void SkipsUnpackAndExcludedDirectories()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "BinaryTools.nProtect.Tests", Guid.NewGuid().ToString("N"));
+        string input = Path.Combine(root, "input");
+        string excluded = Path.Combine(input, "custom-out");
+        try
+        {
+            byte[] plain = [0xAF, 0x1B, 0xB1, 0xFA];
+            AtomicFileWriter.WriteBytes(Path.Combine(input, "global-metadata.dat"), Fixture.Metadata(plain, compressed: false));
+            AtomicFileWriter.WriteBytes(Path.Combine(input, "unpack", "global-metadata.dat"), [1, 2, 3]);
+            AtomicFileWriter.WriteBytes(Path.Combine(excluded, "global-metadata.dat"), [4, 5, 6]);
+            using NProtectBatchResult result = NProtectRestorer.Restore(input, excluded, null, CancellationToken.None);
+            Assert.True(result.Succeeded);
+            NProtectFileResult restored = Assert.Single(result.Files);
+            Assert.Equal(plain, restored.Data);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
 }

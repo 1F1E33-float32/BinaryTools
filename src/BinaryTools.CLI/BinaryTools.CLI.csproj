@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>BinaryTools</AssemblyName>
+    <IsPublishable>true</IsPublishable>
+    <Description>Unified command-line host for BinaryTools binary unpackers.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BinaryTools.IO/BinaryTools.IO.csproj" />
+    <ProjectReference Include="../BinaryTools.ACEAndroid/BinaryTools.ACEAndroid.csproj" />
+    <ProjectReference Include="../BinaryTools.ACEWindows/BinaryTools.ACEWindows.csproj" />
+    <ProjectReference Include="../BinaryTools.nProtect/BinaryTools.nProtect.csproj" />
+    <ProjectReference Include="../BinaryTools.Senbei/BinaryTools.Senbei.csproj" />
+    <InternalsVisibleTo Include="BinaryTools.CLI.Tests" />
+  </ItemGroup>
+</Project>

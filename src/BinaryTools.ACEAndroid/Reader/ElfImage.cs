@@ -126,6 +126,25 @@ internal sealed partial class ElfImage
 
     internal ulong RequireDynamic(ulong tag) => Dynamic(tag) ?? throw new InvalidDataException($"ACE ELF is missing dynamic tag 0x{tag:X}.");
 
+    internal List<string> NeededLibraries()
+    {
+        ulong stringSize = RequireDynamic(10);
+        BinaryData strings = Data.Slice(Map(RequireDynamic(5), stringSize), Offset(stringSize));
+        List<string> result = [];
+        foreach ((ulong tag, ulong value) in _dynamic)
+        {
+            if (tag == 1)
+            {
+                if (value > uint.MaxValue)
+                {
+                    throw new InvalidDataException("ACE ELF DT_NEEDED string offset exceeds UInt32.");
+                }
+                result.Add(String(strings, (uint)value));
+            }
+        }
+        return result;
+    }
+
     internal bool TryMap(ulong address, ulong size, out long offset)
     {
         foreach (ElfSegment segment in Segments)
