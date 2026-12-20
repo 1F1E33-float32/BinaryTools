@@ -8,41 +8,9 @@ namespace BinaryTools.ACEWindows.Tests;
 
 public sealed class Scs2Tests
 {
-    private static ReadOnlySpan<byte> WrappingKey =>
-        [
-            0xfc,
-            0x37,
-            0x06,
-            0x42,
-            0xe3,
-            0x9a,
-            0x66,
-            0x51,
-            0xdb,
-            0x87,
-            0x41,
-            0xc5,
-            0x43,
-            0xf8,
-            0x6e,
-            0xdf,
-            0x00,
-            0xf2,
-            0xd7,
-            0xa6,
-            0xaf,
-            0xcc,
-            0x4f,
-            0xef,
-            0x82,
-            0x88,
-            0xde,
-            0x24,
-            0xaa,
-            0x6c,
-            0x14,
-            0x16,
-        ];
+    private static ReadOnlySpan<byte> WrappingKey => Convert.FromHexString("c3bf5944f59566dcdc01bd35e27b8ba76e98504f1c1e39907a5997b36f2bd3c4");
+
+    private static Scs2KeyWrapper Wrapper => Scs2KeyWrapper.Read(RustFixture.Protector, default).Single();
 
     [Theory]
     [InlineData(false)]
@@ -51,9 +19,9 @@ public sealed class Scs2Tests
     {
         byte[] tree = Tree();
         byte[] container = Container(tree, compressed);
-        BinaryData plain = Scs2Cipher.Decrypt(BinaryData.FromBytes(container), default);
+        BinaryData plain = Scs2Cipher.Decrypt(BinaryData.FromBytes(container), Wrapper, default);
         Assert.Equal(tree, plain.ReadBytes());
-        (ulong? seed, uint entry, TailTarget? tail) = ConfigurationReader.ReadScs2(plain, false, default);
+        (ulong? seed, uint entry, TailTarget? tail) = ConfigurationReader.ReadScs2(plain, false, Wrapper, default);
         Assert.Equal(0x11223344UL, seed);
         Assert.Equal(0x1000U, entry);
         Assert.Null(tail);
@@ -69,7 +37,12 @@ public sealed class Scs2Tests
             writer.WriteUInt32(0x1000);
             writer.WriteUInt32(0x200);
         }
-        ImageMetadata metadata = MetadataReader.Decode(image, BinaryData.FromBytes(Metadata(layout.ToArray(), container)), default);
+        ImageMetadata metadata = MetadataReader.Decode(
+            image,
+            BinaryData.FromBytes(Metadata(layout.ToArray(), container)),
+            default,
+            RustFixture.Protector
+        );
         Assert.Equal(0x1000U, metadata.EntryPoint);
         Assert.Equal(0x11223344U, metadata.Code.XorSeed);
         Assert.Single(metadata.Code.Regions);
@@ -83,28 +56,38 @@ public sealed class Scs2Tests
         {
             byte[] invalid = (byte[])valid.Clone();
             invalid[offset] ^= 1;
-            InvalidDataException error = Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(invalid), default));
+            InvalidDataException error = Assert.Throws<InvalidDataException>(() =>
+                Scs2Cipher.Decrypt(BinaryData.FromBytes(invalid), Wrapper, default)
+            );
             Assert.Contains("authentication", error.Message);
         }
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(valid), cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(valid), Wrapper, cancellation.Token));
     }
 
     [Fact]
     public void ValidatesAuthenticatedDeclaredLengthsAndCompressedStreamExtent()
     {
         byte[] tree = Tree();
-        Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, false, (uint)tree.Length + 1)), default));
-        Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true, (uint)tree.Length - 1)), default));
-        Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true, (uint)tree.Length + 1)), default));
-        Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true, trailingByte: true)), default));
+        Assert.Throws<InvalidDataException>(() =>
+            Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, false, (uint)tree.Length + 1)), Wrapper, default)
+        );
+        Assert.Throws<InvalidDataException>(() =>
+            Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true, (uint)tree.Length - 1)), Wrapper, default)
+        );
+        Assert.Throws<InvalidDataException>(() =>
+            Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true, (uint)tree.Length + 1)), Wrapper, default)
+        );
+        Assert.Throws<InvalidDataException>(() =>
+            Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true, trailingByte: true)), Wrapper, default)
+        );
         byte[] invalid = Container(tree, false);
         PeFixture.U16(invalid, 4, 3);
-        Assert.Throws<NotSupportedException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(invalid), default));
+        Assert.Throws<NotSupportedException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(invalid), Wrapper, default));
         invalid = Container(tree, false);
         PeFixture.U32(invalid, 0x10, (1 << 26) + 1);
-        Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(invalid), default));
+        Assert.Throws<InvalidDataException>(() => Scs2Cipher.Decrypt(BinaryData.FromBytes(invalid), Wrapper, default));
     }
 
     [Fact]
@@ -120,26 +103,26 @@ public sealed class Scs2Tests
         }
         byte[] bytes = encoded.ToArray();
         bytes.AsSpan(16).CopyTo(tree.AsSpan(tree.Length - 32));
-        BinaryData plain = Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true)), default);
-        (ulong? seed, uint entry, TailTarget? tail) = ConfigurationReader.ReadScs2(plain, true, default);
+        BinaryData plain = Scs2Cipher.Decrypt(BinaryData.FromBytes(Container(tree, true)), Wrapper, default);
+        (ulong? seed, uint entry, TailTarget? tail) = ConfigurationReader.ReadScs2(plain, true, Wrapper, default);
         Assert.Equal(0x12345678UL, seed);
         Assert.Equal(0x1000U, entry);
         Assert.Equal(new TailTarget("module.dll", 0x1200, 0x200), tail);
 
         byte[] binary = Tree(binaryTail: true);
-        Assert.Null(ConfigurationReader.ReadScs2(BinaryData.FromBytes(binary), false, default).Tail);
-        Assert.Throws<InvalidDataException>(() => ConfigurationReader.ReadScs2(BinaryData.FromBytes(binary), true, default));
+        Assert.Null(ConfigurationReader.ReadScs2(BinaryData.FromBytes(binary), false, Wrapper, default).Tail);
+        Assert.Throws<InvalidDataException>(() => ConfigurationReader.ReadScs2(BinaryData.FromBytes(binary), true, Wrapper, default));
     }
 
     [Fact]
     public void ReadsDeepPropertyTreesWithoutRecursionAndRejectsTruncation()
     {
         byte[] tree = Tree(depth: 1024);
-        Assert.Equal(0x1000U, ConfigurationReader.ReadScs2(BinaryData.FromBytes(tree), false, default).Entry);
-        Assert.Throws<InvalidDataException>(() => ConfigurationReader.ReadScs2(BinaryData.FromBytes(tree[..^1]), false, default));
+        Assert.Equal(0x1000U, ConfigurationReader.ReadScs2(BinaryData.FromBytes(tree), false, Wrapper, default).Entry);
+        Assert.Throws<InvalidDataException>(() => ConfigurationReader.ReadScs2(BinaryData.FromBytes(tree[..^1]), false, Wrapper, default));
     }
 
-    private static byte[] Tree(int depth = 0, bool binaryTail = false)
+    internal static byte[] Tree(int depth = 0, bool binaryTail = false)
     {
         using MemoryStream stream = new();
         using BinaryDataWriter writer = new(stream, leaveOpen: true);
@@ -184,12 +167,12 @@ public sealed class Scs2Tests
         for (int i = 0; i < wrapped.Length; i++)
         {
             byte value = (byte)(key[i] ^ WrappingKey[i]);
-            wrapped[i] = (byte)(((value << 3) | (value >> 5)) ^ 0x31);
+            wrapped[i] = (byte)(((value << 6) | (value >> 2)) ^ 0xc2);
         }
         return wrapped;
     }
 
-    private static byte[] Container(byte[] tree, bool compressed, uint? declaredSize = null, bool trailingByte = false)
+    internal static byte[] Container(byte[] tree, bool compressed, uint? declaredSize = null, bool trailingByte = false)
     {
         byte[] payload = tree;
         if (compressed)

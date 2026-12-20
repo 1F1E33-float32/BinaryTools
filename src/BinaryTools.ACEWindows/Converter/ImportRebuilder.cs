@@ -53,7 +53,7 @@ internal static class ImportRebuilder
         blob.SetLength(namesStart);
         blob.Position = namesStart;
         Dictionary<string, uint> names = new(StringComparer.Ordinal);
-        foreach (ResolvedImport import in imports)
+        foreach (ResolvedImport import in runs.SelectMany(static run => run))
         {
             if (import.Name is not string name || names.ContainsKey(name))
             {

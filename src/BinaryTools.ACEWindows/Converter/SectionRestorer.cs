@@ -98,7 +98,11 @@ internal static class SectionRestorer
 
     internal static void Restore(PeImage image, CodeLayout layout, CancellationToken token)
     {
-        if (layout.XorSeed is uint seed)
+        if (layout.Authenticated is AuthenticatedArchive archive)
+        {
+            Acr3Restorer.Restore(image, archive, token);
+        }
+        else if (layout.XorSeed is uint seed)
         {
             Decrypt(image, layout, seed, token);
         }

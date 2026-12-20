@@ -3,6 +3,7 @@
     <Description>Static restoration of protected Windows PE images and imports.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <PackageReference Include="SharpCompress" Version="1.0.0" />
     <ProjectReference Include="../BinaryTools.IO/BinaryTools.IO.csproj" />
     <InternalsVisibleTo Include="BinaryTools.ACEWindows.Tests" />

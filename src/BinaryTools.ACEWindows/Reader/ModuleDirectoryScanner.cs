@@ -6,7 +6,7 @@ internal sealed class ModuleDirectoryScanner : IDisposable
 {
     internal List<AceModuleSource> Sources { get; } = [];
 
-    internal ModuleDirectoryScanner(IReadOnlyList<AceModuleDirectory> directories, CancellationToken cancellationToken)
+    internal ModuleDirectoryScanner(IReadOnlyList<AceModuleDirectory> directories, CancellationToken cancellationToken, string? excludedRoot = null)
     {
         if (directories.Count == 0)
         {
@@ -27,6 +27,15 @@ internal sealed class ModuleDirectoryScanner : IDisposable
             EnumerationOptions options = new() { RecurseSubdirectories = directory.Recursive, AttributesToSkip = FileAttributes.ReparsePoint };
             IEnumerable<string> files = Directory
                 .EnumerateFiles(root, "*", options)
+                .Where(path =>
+                    excludedRoot is null
+                    || (
+                        !SafePath.IsUnder(path, excludedRoot)
+                        && !Path.GetRelativePath(root, path)
+                            .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                            .Any(static part => part.Equals("unpack", StringComparison.OrdinalIgnoreCase))
+                    )
+                )
                 .Where(static path =>
                     Path.GetExtension(path).Equals(".dll", StringComparison.OrdinalIgnoreCase) && IsAsciiFileName(Path.GetFileName(path))
                 )

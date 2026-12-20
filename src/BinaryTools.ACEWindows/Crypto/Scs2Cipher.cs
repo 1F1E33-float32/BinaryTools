@@ -9,59 +9,7 @@ internal static class Scs2Cipher
     private const int HeaderSize = 0x80;
     private const int MaximumTreeSize = 1 << 26;
 
-    // The native default key program wraps the container key and the inner archive key.
-    private static ReadOnlySpan<byte> WrappingKey =>
-        [
-            0xfc,
-            0x37,
-            0x06,
-            0x42,
-            0xe3,
-            0x9a,
-            0x66,
-            0x51,
-            0xdb,
-            0x87,
-            0x41,
-            0xc5,
-            0x43,
-            0xf8,
-            0x6e,
-            0xdf,
-            0x00,
-            0xf2,
-            0xd7,
-            0xa6,
-            0xaf,
-            0xcc,
-            0x4f,
-            0xef,
-            0x82,
-            0x88,
-            0xde,
-            0x24,
-            0xaa,
-            0x6c,
-            0x14,
-            0x16,
-        ];
-
-    internal static byte[] UnwrapKey(ReadOnlySpan<byte> wrapped)
-    {
-        if (wrapped.Length != 32)
-        {
-            throw new InvalidDataException("ACE SCS2 wrapped key must contain 32 bytes.");
-        }
-        byte[] key = new byte[32];
-        for (int i = 0; i < key.Length; i++)
-        {
-            byte value = (byte)(wrapped[i] ^ 0x31);
-            key[i] = (byte)(((value >> 3) | (value << 5)) ^ WrappingKey[i]);
-        }
-        return key;
-    }
-
-    internal static BinaryData Decrypt(BinaryData container, CancellationToken token)
+    internal static BinaryData Decrypt(BinaryData container, Scs2KeyWrapper wrapper, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (container.Length <= HeaderSize + 16)
@@ -84,7 +32,7 @@ internal static class Scs2Cipher
         {
             throw new InvalidDataException("ACE SCS2 tree or container length is invalid.");
         }
-        byte[] key = UnwrapKey(header.AsSpan(0x34, 32));
+        byte[] key = wrapper.Unwrap(header.AsSpan(0x34, 32));
         byte[] ciphertext = container.Slice(HeaderSize, container.Length - HeaderSize - 16).ReadBytes();
         byte[] tag = container.Slice(container.Length - 16, 16).ReadBytes();
         byte[] plain = new byte[ciphertext.Length];

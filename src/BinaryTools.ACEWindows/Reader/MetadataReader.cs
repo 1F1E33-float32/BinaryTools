@@ -21,7 +21,7 @@ internal static class MetadataReader
             {
                 throw new InvalidDataException("ACE executable contains multiple metadata wrapper references.");
             }
-            return Decode(image, BinaryData.FromBytes(WrapperDecoder.Decode(image.Data, offsets[0], 1 << 26, token)), token);
+            return Decode(image, BinaryData.FromBytes(WrapperDecoder.Decode(image.Data, offsets[0], 1 << 26, token)), token, protector);
         }
         ImageMetadata? result = null;
         foreach (PeSection section in protector.Sections)
@@ -40,12 +40,12 @@ internal static class MetadataReader
             {
                 throw new InvalidDataException("ACE protector contains multiple metadata wrappers.");
             }
-            result = Decode(image, blob, token);
+            result = Decode(image, blob, token, protector);
         }
         return result ?? throw new InvalidDataException("ACE metadata was not found in the executable or protector section headers.");
     }
 
-    internal static ImageMetadata Decode(PeImage image, BinaryData data, CancellationToken token)
+    internal static ImageMetadata Decode(PeImage image, BinaryData data, CancellationToken token, PeImage? protector = null)
     {
         BinaryDataReader reader = new(data);
         if (unchecked((reader.ReadUInt32() ^ 0xbdcd2853) + 0xda640137) != 0)
@@ -84,10 +84,53 @@ internal static class MetadataReader
         }
         BinaryData configuration = Record(2);
         bool hasTail = records.ContainsKey(5);
-        (ulong? seed, uint entry, TailTarget? tail) =
-            configuration.Length >= 4 && configuration.ReadUInt32(0) == 0x32534353
-                ? ConfigurationReader.ReadScs2(Scs2Cipher.Decrypt(configuration, token), hasTail, token)
-                : ConfigurationReader.Read(ConfigurationCipher.Decrypt(configuration, token), hasTail, token);
+        ulong? seed;
+        uint entry;
+        TailTarget? tail;
+        if (configuration.Length >= 4 && configuration.ReadUInt32(0) == 0x32534353)
+        {
+            if (protector is null)
+            {
+                throw new InvalidDataException("ACE SCS2 requires the matching Base key program.");
+            }
+            BinaryData? plain = null;
+            Scs2KeyWrapper? selected = null;
+            InvalidDataException? lastError = null;
+            foreach (Scs2KeyWrapper wrapper in Scs2KeyWrapper.Read(protector, token))
+            {
+                BinaryData decoded;
+                try
+                {
+                    decoded = Scs2Cipher.Decrypt(configuration, wrapper, token);
+                }
+                catch (InvalidDataException ex)
+                {
+                    lastError = ex;
+                    continue;
+                }
+                if (selected is not null)
+                {
+                    throw new InvalidDataException("ACE SCS2 matches multiple authenticated Base key programs.");
+                }
+                plain = decoded;
+                selected = wrapper;
+            }
+            if (selected is null || plain is null)
+            {
+                throw new InvalidDataException($"ACE SCS2 does not match any Base key program: {lastError?.Message}", lastError);
+            }
+            (seed, entry, tail) = ConfigurationReader.ReadScs2(plain, hasTail, selected, token);
+            BinaryData layout = Record(1);
+            if (layout.Length >= 4 && layout.ReadUInt32(0) == 0x33524341)
+            {
+                AuthenticatedArchive archive = Acr3Reader.Read(layout, Record(12), selected, image, token);
+                return new(entry, new(0, null, [], [], 1 << 26, archive), tail, tail is not null ? Record(5) : null);
+            }
+        }
+        else
+        {
+            (seed, entry, tail) = ConfigurationReader.Read(ConfigurationCipher.Decrypt(configuration, token), hasTail, token);
+        }
         CodeLayout? xor = null;
         CodeLayout? compressed = null;
         InvalidDataException? xorError = null;

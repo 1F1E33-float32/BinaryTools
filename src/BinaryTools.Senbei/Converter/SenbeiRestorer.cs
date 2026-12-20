@@ -34,13 +34,21 @@ public static class SenbeiRestorer
         CancellationToken cancellationToken = default
     ) => Run(inputPath, output: null, includeSmallFiles, strictIntegrity: false, progress, cancellationToken);
 
+    internal static SenbeiBatchResult RestoreAutomatic(
+        string inputPath,
+        string outputRoot,
+        Action<StageProgress>? progress,
+        CancellationToken token
+    ) => Run(inputPath, outputRoot, includeSmallFiles: true, strictIntegrity: false, progress, token, automatic: true);
+
     private static SenbeiBatchResult Run(
         string inputPath,
         string? output,
         bool includeSmallFiles,
         bool strictIntegrity,
         Action<StageProgress>? progress,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool automatic = false
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
@@ -106,7 +114,12 @@ public static class SenbeiRestorer
         IReadOnlyList<AndroidRecoveryResult> recovered =
             android.Count == 0
                 ? []
-                : AndroidPackageRestorer.RestoreCandidates([.. android.OrderBy(static candidate => candidate.Archived)], progress, cancellationToken);
+                : AndroidPackageRestorer.RestoreCandidates(
+                    [.. android.OrderBy(static candidate => candidate.Archived)],
+                    progress,
+                    cancellationToken,
+                    automatic
+                );
         outer.Complete();
         return new(scan, windows.AsReadOnly(), recovered, packageErrors.AsReadOnly());
 

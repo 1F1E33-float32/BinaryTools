@@ -96,28 +96,31 @@ internal static class ImportRecipeReader
         PeSection section =
             image.Section(image.EntryPoint) ?? throw new InvalidDataException("ACE protected entry point is outside the section table.");
         InvalidDataException? last = null;
-        foreach (long offset in Find(image.Data.Slice(section.Offset, section.RawSize), WrapperDecoder.Magic.ToArray(), token))
+        foreach (PeSection candidate in image.Sections.Where(s => s.RawSize != 0).OrderBy(s => s.Index != section.Index).ThenBy(s => s.Index))
         {
-            BinaryData data;
-            try
+            foreach (long offset in Find(image.Data.Slice(candidate.Offset, candidate.RawSize), WrapperDecoder.Magic.ToArray(), token))
             {
-                data = BinaryData.FromBytes(WrapperDecoder.Decode(image.Data, section.Offset + offset, 1 << 26, token));
-            }
-            catch (InvalidDataException ex)
-            {
-                last = ex;
-                continue;
-            }
-            for (long at = 0; at + 0x400 <= data.Length; at += 0x400)
-            {
-                token.ThrowIfCancellationRequested();
+                BinaryData data;
                 try
                 {
-                    return Decode(data.Slice(at, data.Length - at), iat, token);
+                    data = BinaryData.FromBytes(WrapperDecoder.Decode(image.Data, candidate.Offset + offset, 1 << 26, token));
                 }
                 catch (InvalidDataException ex)
                 {
                     last = ex;
+                    continue;
+                }
+                for (long at = 0; at + 0x400 <= data.Length; at += 0x400)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        return Decode(data.Slice(at, data.Length - at), iat, token);
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        last = ex;
+                    }
                 }
             }
         }
@@ -133,6 +136,16 @@ internal static class ImportRecipeReader
         }
         uint Word(int index) => RecipeLanes.Word(data, index);
         bool Fits(long words) => (words + 63) / 64 <= data.Length / 0x400;
+        if (Word(3) == 0x32415449)
+        {
+            long words = 11L + (count * 9L);
+            if (words > int.MaxValue || !Fits(words))
+            {
+                throw new InvalidDataException("ACE ITA2 recipe is truncated.");
+            }
+            RecipeLanes.Validate(data, (int)words, token);
+            return DecodeIta2Fields(Enumerable.Range(0, (int)words).Select(Word).ToArray(), iat, token);
+        }
         int header = 0;
         for (int length = 1; length <= Math.Min(63, count); length++)
         {
@@ -179,6 +192,51 @@ internal static class ImportRecipeReader
             records.Add(record);
         }
         return groups == iat.Groups ? records : throw new InvalidDataException($"ACE recipe contains {groups} module runs; expected {iat.Groups}.");
+    }
+
+    internal static IReadOnlyList<ImportRecord> DecodeIta2Fields(IReadOnlyList<uint> words, IatShape iat, CancellationToken token)
+    {
+        int count = iat.Slots.Count;
+        if (words.Count != 11L + (count * 9L) || words[3] != 0x32415449 || words[4] != 0x10002 || words[9] != iat.Groups || words[10] != count)
+        {
+            throw new InvalidDataException("ACE ITA2 version, counts or logical extent is invalid.");
+        }
+        List<ImportRecord> records = [];
+        HashSet<uint> seen = [];
+        for (int i = 0; i < count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            int at = 11 + count + (i * 8);
+            uint slot = words[at];
+            if (slot != words[11 + i] || !seen.Add(slot))
+            {
+                throw new InvalidDataException("ACE ITA2 slot permutation is inconsistent or duplicated.");
+            }
+            records.Add(
+                new(
+                    words[at + 3] | ((ulong)words[at + 5] << 32),
+                    words[at + 2],
+                    slot,
+                    words[at + 1] | ((ulong)words[at + 6] << 32),
+                    words[at + 4] | ((ulong)words[at + 7] << 32)
+                )
+            );
+        }
+        records.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
+        int groups = 0;
+        for (int i = 0; i < records.Count; i++)
+        {
+            ImportRecord record = records[i];
+            if ((record.Slot, record.Ordinal) != iat.Slots[i])
+            {
+                throw new InvalidDataException("ACE ITA2 record disagrees with the plaintext IAT.");
+            }
+            if (i == 0 || record.ModuleHash != records[i - 1].ModuleHash || record.Metadata != records[i - 1].Metadata)
+            {
+                groups++;
+            }
+        }
+        return groups == iat.Groups ? records : throw new InvalidDataException("ACE ITA2 module runs disagree with the IAT.");
     }
 
     private static ImportRecord Record(BinaryData data, int index)

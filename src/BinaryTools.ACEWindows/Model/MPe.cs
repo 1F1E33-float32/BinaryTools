@@ -65,7 +65,8 @@ internal sealed record CodeLayout(
     uint? XorSeed,
     IReadOnlyList<CodeRegion> Regions,
     IReadOnlyList<CompressedChunk> Chunks,
-    uint Dictionary
+    uint Dictionary,
+    AuthenticatedArchive? Authenticated = null
 );
 
 internal sealed record TailTarget(string Module, uint Address, uint Size);

@@ -40,13 +40,22 @@ internal sealed class ConfigurationReader
         header.Skip(0x108);
         BinaryData properties = header.ReadData(header.ReadUInt32());
         header.RequireEnd();
-        return ReadProperties(properties, hasTail, false, token);
+        return ReadProperties(properties, hasTail, token);
     }
 
-    internal static (ulong? Seed, uint Entry, TailTarget? Tail) ReadScs2(BinaryData data, bool hasTail, CancellationToken token) =>
-        ReadProperties(data, hasTail, true, token);
+    internal static (ulong? Seed, uint Entry, TailTarget? Tail) ReadScs2(
+        BinaryData data,
+        bool hasTail,
+        Scs2KeyWrapper wrapper,
+        CancellationToken token
+    ) => ReadProperties(data, hasTail, token, wrapper);
 
-    private static (ulong? Seed, uint Entry, TailTarget? Tail) ReadProperties(BinaryData data, bool hasTail, bool wrappedKey, CancellationToken token)
+    private static (ulong? Seed, uint Entry, TailTarget? Tail) ReadProperties(
+        BinaryData data,
+        bool hasTail,
+        CancellationToken token,
+        Scs2KeyWrapper? wrapper = null
+    )
     {
         BinaryDataReader reader = new(data);
         ConfigurationReader result = new(hasTail, token);
@@ -58,7 +67,7 @@ internal sealed class ConfigurationReader
             {
                 throw new InvalidDataException("ACE sealed configuration key record must contain 32 bytes.");
             }
-            byte[] archiveKey = wrappedKey ? Scs2Cipher.UnwrapKey(result._key) : ConfigurationCipher.DefaultKey.ToArray();
+            byte[] archiveKey = wrapper is not null ? wrapper.Unwrap(result._key) : ConfigurationCipher.DefaultKey.ToArray();
             result.ReadSealed(ConfigurationCipher.OpenSealed(BinaryData.FromBytes(result._sealed), archiveKey, token), archiveKey);
         }
         bool first = result._integers.TryGetValue(Entry, out ulong entry);
@@ -257,6 +266,7 @@ internal sealed class ConfigurationReader
             throw new NotSupportedException("ACE sealed property archive has an unsupported signature or version.");
         }
         int count = Count(reader, 33);
+        Dictionary<(ulong Namespace, ulong Field), (uint Kind, byte[] Data)> selected = [];
         for (int i = 0; i < count; i++)
         {
             _token.ThrowIfCancellationRequested();
@@ -279,15 +289,24 @@ internal sealed class ConfigurationReader
             }
             byte[] bytes = reader.ReadData(size).ReadBytes();
             ConfigurationCipher.ChaCha(bytes, key, nonce, _token);
-            if (depth == 2 && path[0] == Image && ImageField(path[1]))
+            if (depth == 2)
+            {
+                // The native flat archive overwrites earlier entries at the same path.
+                selected[(path[0], path[1])] = (kind, bytes);
+            }
+        }
+        reader.RequireEnd();
+        foreach (((ulong scope, ulong field), (uint kind, byte[] bytes)) in selected)
+        {
+            if (scope == Image && ImageField(field))
             {
                 if (kind != 6)
                 {
                     throw new InvalidDataException("ACE sealed image property must be an integer.");
                 }
-                _integers[path[1]] = Endian.ReadUInt64(bytes);
+                _integers[field] = Endian.ReadUInt64(bytes);
             }
-            else if (_hasTail && depth == 2 && path[0] == Tail && path[1] == Module)
+            else if (_hasTail && scope == Tail && field == Module)
             {
                 if (kind != 1)
                 {
@@ -296,6 +315,5 @@ internal sealed class ConfigurationReader
                 _module = Utf8(bytes);
             }
         }
-        reader.RequireEnd();
     }
 }

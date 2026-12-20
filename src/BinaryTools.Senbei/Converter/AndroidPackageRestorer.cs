@@ -77,7 +77,8 @@ public static class AndroidPackageRestorer
     internal static IReadOnlyList<AndroidRecoveryResult> RestoreCandidates(
         IReadOnlyList<Candidate> candidates,
         Action<StageProgress>? progress,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool automatic = false
     )
     {
         const string restoreStage = "Restore Senbei Android entries";
@@ -200,12 +201,20 @@ public static class AndroidPackageRestorer
             {
                 return new(candidate.Path, candidate.Entry, AndroidRecoveryStatus.NotTarget);
             }
+            if (automatic && version is not (24 or 29 or 31 or 39))
+            {
+                return new(candidate.Path, candidate.Entry, AndroidRecoveryStatus.NotTarget);
+            }
             string? context = null;
             ReadOnlyMemory<byte> module = ReadOnlyMemory<byte>.Empty;
             if (version == 24)
             {
                 if (!modules.TryGetValue(candidate.Scope, out Dictionary<string, ReadOnlyMemory<byte>>? profiles) || profiles.Count != 1)
                 {
+                    if (automatic && (profiles is null || profiles.Count == 0))
+                    {
+                        return new(candidate.Path, candidate.Entry, AndroidRecoveryStatus.NotTarget);
+                    }
                     throw new InvalidDataException(
                         $"Android v24.1 metadata requires exactly one decoded module 0x0C for its application; found {profiles?.Count ?? 0}."
                     );

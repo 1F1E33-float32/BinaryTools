@@ -80,7 +80,7 @@ public static class AceExecutableRestorer
         output.ReplaceWith(executable);
     }
 
-    private static string? RestoreImages(
+    internal static string? RestoreImages(
         string executablePath,
         string protectorPath,
         MemoryFile executable,

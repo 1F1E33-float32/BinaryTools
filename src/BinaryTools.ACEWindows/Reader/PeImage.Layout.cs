@@ -46,7 +46,8 @@ internal sealed partial class PeImage
         {
             return;
         }
-        uint insertion = Address(section.Offset + (ulong)section.RawSize);
+        uint pointer = section.RawSize == 0 && section.Offset == 0 ? Sections.Where(s => s.RawSize != 0).Min(s => s.Offset) : section.Offset;
+        uint insertion = Address(pointer + (ulong)section.RawSize);
         uint oldOverlay = Sections.Where(s => s.RawSize != 0).Max(s => Address(s.Offset + (ulong)s.RawSize));
         uint newOverlay = Address(oldOverlay + (ulong)extra);
         PeSection[] old = [.. Sections];
@@ -63,6 +64,7 @@ internal sealed partial class PeImage
                 {
                     writer.Position = SectionTable + (item.Index * 40) + 16;
                     writer.WriteUInt32(size);
+                    writer.WriteUInt32(pointer);
                 }
                 else if (item.RawSize != 0 && item.Offset >= insertion)
                 {
