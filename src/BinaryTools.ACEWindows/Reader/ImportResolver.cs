@@ -30,16 +30,18 @@ internal static class ImportResolver
     )
     {
         List<(string Name, string Host)> candidates = [];
+        bool schemaRead = false;
         foreach (AceModuleSource source in modules)
         {
             token.ThrowIfCancellationRequested();
             ValidateName(source.Name);
-            if (source.Name.Equals("apisetschema.dll", StringComparison.OrdinalIgnoreCase))
+            if (!schemaRead && source.Name.Equals("apisetschema.dll", StringComparison.OrdinalIgnoreCase))
             {
                 PeImage image = new(source.Data, token);
                 if (image.Sections.FirstOrDefault(s => s.Name == ".apiset") is PeSection section)
                 {
-                    candidates.AddRange(ApiSets(source.Data.Slice(section.Offset, section.RawSize), token));
+                    candidates.AddRange(ApiSets(BinaryData.FromBytes(source.Data.Slice(section.Offset, section.RawSize).ReadBytes()), token));
+                    schemaRead = true;
                 }
             }
         }
@@ -95,7 +97,9 @@ internal static class ImportResolver
                     {
                         continue;
                     }
-                    PeImage candidate = new(source.Data, token);
+                    // Export tables and names require many small reads. Load only this referenced host once,
+                    // rather than issuing a file read for each header field and export name.
+                    PeImage candidate = new(BinaryData.FromBytes(source.Data.ReadBytes()), token);
                     if (candidate.Machine == machine)
                     {
                         host = candidate;

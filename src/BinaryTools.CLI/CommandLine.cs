@@ -9,16 +9,23 @@ internal abstract record CliInvocation;
 
 internal sealed record HelpInvocation : CliInvocation;
 
-internal sealed record RunInvocation(string InputPath, int? Workers, bool Json, bool Quiet) : CliInvocation;
+internal sealed record RunInvocation(string Tool, string InputPath, int? Workers, bool Json, bool Quiet) : CliInvocation;
 
 internal static class CommandLine
 {
     internal const string HelpText = """
-        Usage: BinaryTools <directory> [options]
+        Usage: BinaryTools <tool> <directory> [options]
 
-        Automatically restores recognized ACE Android, ACE Windows, nProtect and Senbei files.
-        Scans recursively, skips unpack directories and debugger databases, and writes to <directory>/unpack.
+        Restores recognized files with the selected tool, scanning only the input directory's immediate files.
+        Skips debugger databases and directory links, and writes to <directory>/unpack.
         ACE Windows also extracts embedded IL2CPP metadata from matching PE images.
+        On Windows, ACE imports use local DLLs first, then System32 and SysWOW64 with API Set mappings.
+
+        Tools:
+          ace-android               ACE Android modules and metadata
+          ace-windows               ACE Windows executables and embedded metadata
+          nprotect                  nProtect modules and metadata
+          senbei                    Senbei Windows and Android files
 
         Options:
           -j, --workers <count>     Parallel worker count (1..32)
@@ -30,6 +37,7 @@ internal static class CommandLine
 
     internal static CliInvocation Parse(string[] args)
     {
+        string? tool = null;
         string? input = null;
         int? workers = null;
         bool json = false;
@@ -91,6 +99,15 @@ internal static class CommandLine
                 }
                 continue;
             }
+            if (tool is null)
+            {
+                tool = token.ToLowerInvariant();
+                if (tool is not ("ace-android" or "ace-windows" or "nprotect" or "senbei"))
+                {
+                    throw new CommandLineException($"Unknown tool '{token}'. Expected ace-android, ace-windows, nprotect or senbei.");
+                }
+                continue;
+            }
             if (input is not null)
             {
                 throw new CommandLineException($"Unexpected positional argument '{token}'; provide one input directory.");
@@ -101,6 +118,12 @@ internal static class CommandLine
             }
             input = Path.TrimEndingDirectorySeparator(Path.GetFullPath(token));
         }
-        return new RunInvocation(input ?? throw new CommandLineException("Missing input directory."), workers, json, quiet);
+        return new RunInvocation(
+            tool ?? throw new CommandLineException("Missing tool. Expected ace-android, ace-windows, nprotect or senbei."),
+            input ?? throw new CommandLineException("Missing input directory."),
+            workers,
+            json,
+            quiet
+        );
     }
 }

@@ -57,7 +57,8 @@ public static class SenbeiScanner
         string? excluded,
         bool includeSmallFiles,
         Action<StageProgress>? progress,
-        CancellationToken token
+        CancellationToken token,
+        bool recursive
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -80,7 +81,8 @@ public static class SenbeiScanner
                     if (entry is DirectoryInfo child)
                     {
                         if (
-                            !child.Name.Equals("unpack", StringComparison.OrdinalIgnoreCase)
+                            recursive
+                            && !child.Name.Equals("unpack", StringComparison.OrdinalIgnoreCase)
                             && (excluded is null || !PathComparer.Equals(Path.TrimEndingDirectorySeparator(child.FullName), excluded))
                         )
                         {

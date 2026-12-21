@@ -158,6 +158,22 @@ public sealed class ExecutableTests
     }
 
     [Fact]
+    public void ReadsOnlyReferencedHostsInBulkAndReusesTheirExportTables()
+    {
+        using CountingReadStream host = new(PeFixture.Exports("Expected"));
+        using CountingReadStream unrelated = new([1, 2, 3]);
+        using BinarySourceReader source = new(host, leaveOpen: true);
+        using BinarySourceReader unused = new(unrelated, leaveOpen: true);
+        AceModuleSource[] modules = [new("fixture.dll", source.Data), new("unrelated.dll", unused.Data)];
+        ImportRecord first = new(ImportResolver.Hash("Expected"), 0, 0x2000, ImportResolver.Hash("fixture.dll"), 13UL << 32);
+        IReadOnlyList<ResolvedImport> imports = ImportResolver.Resolve([first, first with { Slot = 0x2008 }], modules, 0x8664, default);
+        Assert.Equal(2, imports.Count);
+        Assert.All(imports, static import => Assert.Equal("Expected", import.Name));
+        Assert.InRange(host.ReadCalls, 1, 8);
+        Assert.Equal(0, unrelated.ReadCalls);
+    }
+
+    [Fact]
     public void ValidatesRecipeIntegrityBeforeReturningImports()
     {
         PeImage image = new(BinaryData.FromBytes(PeFixture.Create(true)), default);
@@ -168,5 +184,16 @@ public sealed class ExecutableTests
         decoded[0x64] ^= 1;
         Assert.Throws<InvalidDataException>(() => ImportRecipeReader.Decode(BinaryData.FromBytes(decoded), iat, default));
         Assert.Throws<InvalidDataException>(() => ImportRecipeReader.Decode(BinaryData.FromBytes(decoded[..0x400]), iat, default));
+    }
+
+    private sealed class CountingReadStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        internal int ReadCalls { get; private set; }
+
+        public override int Read(Span<byte> buffer)
+        {
+            ReadCalls++;
+            return base.Read(buffer);
+        }
     }
 }

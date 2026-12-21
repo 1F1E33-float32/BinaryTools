@@ -41,17 +41,17 @@ internal static class CliRunner
                 throw new DirectoryNotFoundException($"Input directory '{command.InputPath}' does not exist.");
             }
             List<DirectoryUnpackResult> results = [];
-            foreach (IDirectoryUnpacker unpacker in UnpackerCatalog.Discover())
+            IDirectoryUnpacker unpacker =
+                UnpackerCatalog.Discover().SingleOrDefault(unpacker => unpacker.Name == command.Tool)
+                ?? throw new InvalidOperationException($"Tool '{command.Tool}' is not available in this installation.");
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    results.Add(unpacker.Unpack(command.InputPath, progress.CreateCallback(), cancellationToken));
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
-                {
-                    results.Add(new(unpacker.Name, [], [new(command.InputPath, ErrorMessage.DescribeCauses(error), ErrorMessage.Describe(error))]));
-                }
+                results.Add(unpacker.Unpack(command.InputPath, progress.CreateCallback(), cancellationToken));
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
+            {
+                results.Add(new(unpacker.Name, [], [new(command.InputPath, ErrorMessage.DescribeCauses(error), ErrorMessage.Describe(error))]));
             }
             progress.Finish();
             foreach (UnpackFailure failure in results.SelectMany(static result => result.Failures))

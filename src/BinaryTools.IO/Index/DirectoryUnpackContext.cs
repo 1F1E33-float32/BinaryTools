@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace BinaryTools.IO;
 
-/// <summary>Shares directory scanning, output path validation and per-file diagnostics across unpackers.</summary>
+/// <summary>Shares immediate-file scanning, output path validation and per-file diagnostics across unpackers.</summary>
 public sealed class DirectoryUnpackContext
 {
     private readonly List<UnpackedFile> _files = [];
@@ -26,37 +26,21 @@ public sealed class DirectoryUnpackContext
         }
         ValidateOutputPath(OutputRoot);
         List<string> files = [];
-        Stack<string> directories = new();
-        directories.Push(InputRoot);
         EnumerationOptions options = new() { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-        while (directories.TryPop(out string? directory))
-        {
-            Process(
-                directory,
-                () =>
+        Process(
+            InputRoot,
+            () =>
+            {
+                foreach (FileInfo file in new DirectoryInfo(InputRoot).EnumerateFiles("*", options))
                 {
-                    foreach (FileSystemInfo entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", options))
+                    _token.ThrowIfCancellationRequested();
+                    if (file.Extension.ToLowerInvariant() is not (".id0" or ".id1" or ".id2" or ".i64" or ".idb" or ".nam" or ".til" or ".bndb"))
                     {
-                        _token.ThrowIfCancellationRequested();
-                        if (entry is DirectoryInfo child)
-                        {
-                            if (!child.Name.Equals("unpack", StringComparison.OrdinalIgnoreCase))
-                            {
-                                directories.Push(child.FullName);
-                            }
-                        }
-                        else if (
-                            entry is FileInfo file
-                            && file.Extension.ToLowerInvariant()
-                                is not (".id0" or ".id1" or ".id2" or ".i64" or ".idb" or ".nam" or ".til" or ".bndb")
-                        )
-                        {
-                            files.Add(file.FullName);
-                        }
+                        files.Add(file.FullName);
                     }
                 }
-            );
-        }
+            }
+        );
         files.Sort(StringComparer.Ordinal);
         Inputs = files.AsReadOnly();
     }

@@ -34,12 +34,13 @@ public static class SenbeiRestorer
         CancellationToken cancellationToken = default
     ) => Run(inputPath, output: null, includeSmallFiles, strictIntegrity: false, progress, cancellationToken);
 
+    /// <summary>Restores immediate directory targets for the unified command-line host.</summary>
     internal static SenbeiBatchResult RestoreAutomatic(
         string inputPath,
         string outputRoot,
         Action<StageProgress>? progress,
         CancellationToken token
-    ) => Run(inputPath, outputRoot, includeSmallFiles: true, strictIntegrity: false, progress, token, automatic: true);
+    ) => Run(inputPath, outputRoot, includeSmallFiles: true, strictIntegrity: false, progress, token, automatic: true, recursive: false);
 
     private static SenbeiBatchResult Run(
         string inputPath,
@@ -48,7 +49,8 @@ public static class SenbeiRestorer
         bool strictIntegrity,
         Action<StageProgress>? progress,
         CancellationToken cancellationToken,
-        bool automatic = false
+        bool automatic = false,
+        bool recursive = true
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
@@ -60,7 +62,7 @@ public static class SenbeiRestorer
         SenbeiScanResult scan;
         if (folder)
         {
-            scan = SenbeiScanner.ScanTree(path, output, includeSmallFiles, progress, cancellationToken);
+            scan = SenbeiScanner.ScanTree(path, output, includeSmallFiles, progress, cancellationToken, recursive);
         }
         else
         {

@@ -15,7 +15,9 @@ Published executables are placed in `artifacts/publish/` (or `artifacts/publish/
 ## CLI Usage
 
 ```text
-Usage: BinaryTools <directory> [options]
+Usage: BinaryTools <tool> <directory> [options]
+
+Tools: ace-android, ace-windows, nprotect, senbei
 
   -j, --workers <count>     Parallel worker count (1..32)
   --json                    Write machine-readable JSON to stdout
@@ -24,8 +26,8 @@ Usage: BinaryTools <directory> [options]
 ```
 
 ```bash
-BinaryTools ./game-dir
-BinaryTools ./game-dir --json -q
+BinaryTools ace-windows ./game-dir
+BinaryTools nprotect ./game-dir --json -q
 ```
 
 ## License

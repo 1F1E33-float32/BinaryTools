@@ -1,6 +1,6 @@
 namespace BinaryTools.IO;
 
-/// <summary>Restores recognized files recursively into the input directory's unpack subdirectory.</summary>
+/// <summary>Restores recognized immediate files into the input directory's unpack subdirectory.</summary>
 public interface IDirectoryUnpacker
 {
     /// <summary>The stable format name reported by the command-line host.</summary>

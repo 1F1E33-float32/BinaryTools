@@ -39,47 +39,76 @@ public sealed class CliRunnerTests
     ];
 
     [Fact]
-    public void DiscoversAllProvidersWithoutToolDispatchAndRestoresMixedDirectory()
+    public void DiscoversAllProvidersForUnifiedDispatch()
     {
         Assert.Equal(
             new[] { "ace-android", "ace-windows", "nprotect", "senbei" },
             UnpackerCatalog.Discover().Select(static unpacker => unpacker.Name)
         );
+    }
+
+    [Theory]
+    [InlineData("ace-android", 1)]
+    [InlineData("ace-windows", 0)]
+    [InlineData("nprotect", 2)]
+    [InlineData("senbei", 0)]
+    public void RunsOnlySelectedToolAndIgnoresSubdirectories(string tool, int restoredCount)
+    {
         using TempDirectory temp = new();
         byte[] acePlain = CreateAcePlainMetadata(0x400);
         byte[] nprotectPlain = [0xaf, 0x1b, 0xb1, 0xfa, 24, 0, 0, 0];
-        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "android", "assets", "global-metadata.dat"), EncryptAceMetadata(acePlain, 0xa5c37b19));
-        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "android", "libtprt.so"), CreateAceLoader(0xa5c37b19));
-        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "other", "global-metadata.dat"), CreateNProtectMetadata(nprotectPlain, false));
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "ace-metadata.dat"), EncryptAceMetadata(acePlain, 0xa5c37b19));
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "libtprt.so"), CreateAceLoader(0xa5c37b19));
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "global-metadata.dat"), CreateNProtectMetadata(nprotectPlain, false));
         AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "renamed.aei"), CreateNProtectMetadata(nprotectPlain, false));
         AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "plain", "global-metadata.dat"), nprotectPlain);
-        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "notes.i64"), [1, 2, 3]);
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "notes.i64"), "AEI"u8.ToArray());
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "nested", "renamed.aei"), CreateNProtectMetadata(nprotectPlain, false));
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "nested", "libtprt.so"), [1, 2, 3]);
+        byte[] senbei = new byte[0x2000];
+        Endian.WriteUInt16(senbei, 0x5a4d);
+        Endian.WriteUInt32(senbei.AsSpan(60), 0x80);
+        Endian.WriteUInt32(senbei.AsSpan(0x80), 0x4550);
+        Endian.WriteUInt32(senbei.AsSpan(4096), 0x4e4e4f4b);
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "nested", "broken.dll"), senbei);
         AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "unpack", "ignored", "global-metadata.dat"), "AEI"u8.ToArray());
-        (int code, string stdout, string stderr) = Invoke(temp.Root, "--json", "-q");
+        (int code, string stdout, string stderr) = Invoke(tool, temp.Root, "--json", "-q");
         Assert.Equal(0, code);
         Assert.Equal(string.Empty, stderr);
-        Assert.Equal(acePlain, StorageFile.ReadAllBytes(Path.Combine(temp.Root, "unpack", "android", "assets", "global-metadata.dat")));
-        Assert.Equal(nprotectPlain, StorageFile.ReadAllBytes(Path.Combine(temp.Root, "unpack", "other", "global-metadata.dat")));
-        Assert.Equal(nprotectPlain, StorageFile.ReadAllBytes(Path.Combine(temp.Root, "unpack", "renamed.aei")));
+        string outputRoot = Path.Combine(temp.Root, "unpack");
+        if (tool == "ace-android")
+        {
+            Assert.Equal(acePlain, StorageFile.ReadAllBytes(Path.Combine(outputRoot, "ace-metadata.dat")));
+        }
+        else if (tool == "nprotect")
+        {
+            Assert.Equal(nprotectPlain, StorageFile.ReadAllBytes(Path.Combine(outputRoot, "global-metadata.dat")));
+            Assert.Equal(nprotectPlain, StorageFile.ReadAllBytes(Path.Combine(outputRoot, "renamed.aei")));
+        }
         using JsonDocument json = JsonDocument.Parse(stdout);
         Assert.True(json.RootElement.GetProperty("succeeded").GetBoolean());
-        Assert.Equal(4, json.RootElement.GetProperty("results").GetArrayLength());
-        Assert.False(File.Exists(Path.Combine(temp.Root, "unpack", "notes.i64")));
-        Assert.Equal(0, Invoke(temp.Root, "-q").ExitCode);
+        JsonElement result = Assert.Single(json.RootElement.GetProperty("results").EnumerateArray());
+        Assert.Equal(tool, result.GetProperty("name").GetString());
+        Assert.Equal(restoredCount, result.GetProperty("files").GetArrayLength());
+        Assert.Equal(restoredCount, Directory.GetFiles(outputRoot).Length);
+        Assert.False(Directory.Exists(Path.Combine(outputRoot, "nested")));
+        Assert.False(Directory.Exists(Path.Combine(outputRoot, "plain")));
+        Assert.False(File.Exists(Path.Combine(outputRoot, "notes.i64")));
+        Assert.Equal(0, Invoke(tool, temp.Root, "-q").ExitCode);
     }
 
     [Fact]
     public void ContinuesAfterFailureAndReportsCauseAndStack()
     {
         using TempDirectory temp = new();
-        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "bad", "global-metadata.dat"), "AEI"u8.ToArray());
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "bad-metadata.dat"), "AEI"u8.ToArray());
         byte[] plain = [0xaf, 0x1b, 0xb1, 0xfa, 24, 0, 0, 0];
-        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "good", "global-metadata.dat"), CreateNProtectMetadata(plain, false));
-        (int code, string stdout, string stderr) = Invoke(temp.Root, "--json", "-q");
+        AtomicFileWriter.WriteBytes(Path.Combine(temp.Root, "good-metadata.dat"), CreateNProtectMetadata(plain, false));
+        (int code, string stdout, string stderr) = Invoke("nprotect", temp.Root, "--json", "-q");
         Assert.Equal(1, code);
         Assert.Contains("bad", stderr, StringComparison.Ordinal);
         Assert.Contains("   at ", stderr, StringComparison.Ordinal);
-        Assert.Equal(plain, StorageFile.ReadAllBytes(Path.Combine(temp.Root, "unpack", "good", "global-metadata.dat")));
+        Assert.Equal(plain, StorageFile.ReadAllBytes(Path.Combine(temp.Root, "unpack", "good-metadata.dat")));
         using JsonDocument json = JsonDocument.Parse(stdout);
         Assert.False(json.RootElement.GetProperty("succeeded").GetBoolean());
     }
@@ -90,12 +119,12 @@ public sealed class CliRunnerTests
         using TempDirectory temp = new();
         string file = Path.Combine(temp.Root, "file.dll");
         AtomicFileWriter.WriteBytes(file, [1, 2, 3]);
-        Assert.Equal(2, Invoke(file).ExitCode);
-        Assert.Equal(2, Invoke("ace-windows", temp.Root).ExitCode);
+        Assert.Equal(2, Invoke("nprotect", file).ExitCode);
+        Assert.Equal(2, Invoke(temp.Root).ExitCode);
         int previous = ParallelWork.WorkerCount;
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
-        Assert.Equal(130, InvokeWithToken(cancellation.Token, temp.Root, "-j", "2").ExitCode);
+        Assert.Equal(130, InvokeWithToken(cancellation.Token, "nprotect", temp.Root, "-j", "2").ExitCode);
         Assert.Equal(previous, ParallelWork.WorkerCount);
         Assert.Equal(0, Invoke("--help").ExitCode);
     }
@@ -104,7 +133,7 @@ public sealed class CliRunnerTests
     public void MissingDirectoryReportsRuntimeFailure()
     {
         using TempDirectory temp = new();
-        (int code, string stdout, string stderr) = Invoke(Path.Combine(temp.Root, "missing"));
+        (int code, string stdout, string stderr) = Invoke("nprotect", Path.Combine(temp.Root, "missing"));
         Assert.Equal(1, code);
         Assert.Empty(stdout);
         Assert.Contains("does not exist", stderr, StringComparison.Ordinal);

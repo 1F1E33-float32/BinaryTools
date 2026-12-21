@@ -66,14 +66,8 @@ public sealed class AceDirectoryUnpacker : IDirectoryUnpacker
 
         void RestoreExecutable(string path, string protector)
         {
-            string parent = Path.GetDirectoryName(path) ?? context.InputRoot;
-            List<AceModuleDirectory> modules = [new(parent, true)];
-            if (!comparer.Equals(parent, context.InputRoot))
-            {
-                modules.Add(new(context.InputRoot, true));
-            }
             string relative = Path.GetRelativePath(context.InputRoot, path);
-            using ModuleDirectoryScanner scanner = new(modules, cancellationToken, context.OutputRoot);
+            using ModuleDirectoryScanner scanner = new(DefaultModuleDirectories(context.InputRoot), cancellationToken, context.OutputRoot);
             using MemoryFile executable = new();
             using MemoryFile module = new();
             string? name = AceExecutableRestorer.RestoreImages(path, protector, executable, module, scanner.Sources, progress, cancellationToken);
@@ -84,5 +78,26 @@ public sealed class AceDirectoryUnpacker : IDirectoryUnpacker
                 context.Publish(path, moduleRelative, "tvm", destination => module.Save(destination, cancellationToken));
             }
         }
+    }
+
+    internal static IReadOnlyList<AceModuleDirectory> DefaultModuleDirectories(string inputRoot)
+    {
+        List<AceModuleDirectory> directories = [new(inputRoot)];
+        if (OperatingSystem.IsWindows())
+        {
+            string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (windows.Length != 0)
+            {
+                foreach (string name in new[] { "System32", "SysWOW64" })
+                {
+                    string directory = Path.Combine(windows, name);
+                    if (Directory.Exists(directory) && !directories.Any(module => module.Path.Equals(directory, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        directories.Add(new(directory));
+                    }
+                }
+            }
+        }
+        return directories;
     }
 }

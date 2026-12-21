@@ -12,10 +12,11 @@ public sealed class DirectoryUnpackTests
         try
         {
             AtomicFileWriter.WriteBytes(Path.Combine(root, "source.dat"), [1]);
+            AtomicFileWriter.WriteBytes(Path.Combine(root, "sub", "nested.dat"), [2]);
             AtomicFileWriter.WriteBytes(Path.Combine(root, "sub", "unpack", "ignored.dat"), [2]);
             AtomicFileWriter.WriteBytes(Path.Combine(root, "notes.i64"), [3]);
             DirectoryUnpackContext context = new(root);
-            Assert.Single(context.Inputs);
+            Assert.Equal(Path.Combine(root, "source.dat"), Assert.Single(context.Inputs));
             context.Process(
                 "first",
                 () => context.Publish("first", "file.dat", "metadata", destination => AtomicFileWriter.WriteBytes(destination, [4]))

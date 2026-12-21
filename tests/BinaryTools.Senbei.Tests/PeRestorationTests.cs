@@ -50,6 +50,31 @@ public sealed class PeRestorationTests
     }
 
     [Fact]
+    public void DirectoryUnpackerRestoresOnlyImmediateFiles()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "BinaryTools.Senbei.Tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            AtomicFileWriter.WriteBytes(Path.Combine(root, "test.dll"), CreateDll());
+            AtomicFileWriter.WriteBytes(Path.Combine(root, "nested", "test.dll"), CreateDll());
+            AtomicFileWriter.WriteBytes(Path.Combine(root, "unpack", "prior.dll"), CreateDll());
+            SenbeiDirectoryUnpacker unpacker = new();
+            DirectoryUnpackResult result = unpacker.Unpack(root);
+            Assert.Empty(result.Failures);
+            UnpackedFile file = Assert.Single(result.Files);
+            Assert.Equal(Path.Combine(root, "test.dll"), file.InputPath);
+            Assert.Equal(Path.Combine(root, "unpack", "test.unpack.dll"), file.OutputPath);
+            Assert.True(File.Exists(file.OutputPath));
+            Assert.False(Directory.Exists(Path.Combine(root, "unpack", "nested")));
+            Assert.Single(unpacker.Unpack(root).Files);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RestoreFolderPreservesPathsAndCollectsFailures()
     {
         string root = Path.Combine(Path.GetTempPath(), "BinaryTools.Senbei.Tests", Guid.NewGuid().ToString("N"));
